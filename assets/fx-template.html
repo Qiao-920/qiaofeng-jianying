@@ -1,0 +1,332 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; padding: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent; }
+  canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="cv" width="1920" height="1080"></canvas>
+<script type="module">
+const W = 1920, H = 1080;
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+
+/* 12 类情绪特效，每句按语气词选一种，相邻句不重复
+   star 星芒 / flash 白闪 / impact 红冲击 / shake 红光震颤 / gold 金粉 / heart 爱心
+   confetti 彩带 / bubbles 气泡 / rays 集中线 / glitch 故障 / petals 花瓣 / prism 炫光 */
+const EVENTS = [
+  { t: 0.10,  dur: 0.60, type: 'star',    p: 0.85 }, // 有粉丝介绍主播环节吗（疑问开场）
+  { t: 2.17,  dur: 0.45, type: 'bubbles', p: 0.75 }, // 可以可以有（肯定）
+  { t: 3.33,  dur: 0.45, type: 'flash',   p: 0.55 }, // 来替我介绍一下（招呼）
+  { t: 5.13,  dur: 0.65, type: 'gold',    p: 0.75 }, // 介绍一下我是什么样的NONO（展示）
+  { t: 7.63,  dur: 0.55, type: 'heart',   p: 0.60 }, // 没事大家都说（轻松）
+  { t: 9.77,  dur: 0.50, type: 'bubbles', p: 0.49 }, // 介绍一下我（正式）
+  { t: 10.77, dur: 0.60, type: 'flash',   p: 0.90 }, // 不是有百八十个优点吗（激动）
+  { t: 13.00, dur: 0.45, type: 'star',    p: 0.70 }, // 你告诉他呀（催）
+  { t: 14.63, dur: 0.75, type: 'impact',  p: 1.00 }, // 好像我把刀子（威胁，最重）
+  { t: 16.17, dur: 0.60, type: 'shake',   p: 0.90 }, // 好像我在威胁你一样
+  { t: 17.57, dur: 0.65, type: 'bubbles', p: 0.53 }, // 好像我给绑架了一样
+  { t: 19.13, dur: 0.55, type: 'star',    p: 0.80 }, // 我绑架你了吗（反问错愕）
+  { t: 20.57, dur: 0.45, type: 'bubbles', p: 0.43 }, // 那么一点不真诚（不满）
+  { t: 21.93, dur: 0.55, type: 'heart',   p: 0.70 }, // 对这说的是对的（认同）
+  { t: 22.80, dur: 0.75, type: 'gold',    p: 0.95 }, // 我是大王来的（得意）
+  { t: 23.83, dur: 0.70, type: 'bubbles', p: 0.85 }, // 我是大王（宣言）
+  { t: 26.07, dur: 0.60, type: 'heart',   p: 0.75 }, // 你就说活泼善良（撒娇）
+  { t: 29.60, dur: 0.70, type: 'gold',    p: 1.00 }, // 可爱聪明帅气美丽漂亮（夸爆）
+  { t: 31.67, dur: 0.55, type: 'bubbles', p: 0.49 }, // 这是下围棋呢说是
+  { t: 33.97, dur: 0.60, type: 'impact',  p: 0.85 }, // 绑架的话就再嗯两下
+  { t: 35.77, dur: 0.55, type: 'shake',   p: 0.75 }, // 嗯快出来了（用力）
+  { t: 38.63, dur: 0.55, type: 'flash',   p: 0.75 }, // 我开头快出来了（急）
+  { t: 41.03, dur: 0.65, type: 'impact',  p: 0.95 }, // 你你使劲啊（猛）
+  { t: 42.83, dur: 0.50, type: 'bubbles', p: 0.60 }, // 唉好吧也够了（泄气）
+  { t: 44.30, dur: 0.55, type: 'heart',   p: 0.62 }, // 我平常比较低调一点（装）
+  { t: 46.40, dur: 0.50, type: 'star',    p: 0.65 }, // 优点呢也就这么多好吧（收）
+  { t: 48.73, dur: 0.55, type: 'heart',   p: 0.60 }, // 大家说的都是实话（认同）
+  { t: 51.00, dur: 0.80, type: 'gold',    p: 0.95 }, // 我确实是集聪明美貌（自夸）
+  { t: 53.27, dur: 1.00, type: 'flash',   p: 1.00 }, // 才华于一身的优秀NONO（高潮）
+  { t: 55.37, dur: 0.55, type: 'bubbles', p: 0.53 }, // 你怎么捧哏不会当呢（吐槽）
+  { t: 57.70, dur: 0.65, type: 'shake',   p: 0.85 }, // 我说啥你就说对知道不（强势）
+];
+
+const ease = x => 1 - Math.pow(1 - Math.min(Math.max(x, 0), 1), 3);
+const rnd = (i, s = 0) => {
+  const v = Math.sin(i * 127.1 + s * 311.7) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+function drawFlash(p, o) {
+  const a = o * (p < 0.18 ? p / 0.18 : Math.pow(1 - (p - 0.18) / 0.82, 2.2));
+  ctx.fillStyle = `rgba(255,252,240,${a.toFixed(3)})`;
+  ctx.fillRect(0, 0, W, H);
+}
+
+function drawImpact(p, o) {
+  const cx = W / 2, cy = H * 0.46;
+  const r = 120 + ease(p) * 1150;
+  const a = o * Math.pow(1 - p, 1.8);
+  const g = ctx.createRadialGradient(cx, cy, r * 0.55, cx, cy, r);
+  g.addColorStop(0, 'rgba(255,40,40,0)');
+  g.addColorStop(0.72, `rgba(255,54,54,${(a * 0.5).toFixed(3)})`);
+  g.addColorStop(1, 'rgba(255,0,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const v = ctx.createRadialGradient(cx, cy, H * 0.42, cx, cy, H * 0.95);
+  v.addColorStop(0, 'rgba(180,0,0,0)');
+  v.addColorStop(1, `rgba(200,0,0,${(a * 0.55).toFixed(3)})`);
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+}
+
+function drawGold(p, o) {
+  const n = 90;
+  for (let i = 0; i < n; i++) {
+    const x0 = rnd(i, 1) * W;
+    const sp = 0.35 + rnd(i, 2) * 0.9;
+    const y = H + 40 - ((p * sp * 1.9 + rnd(i, 3)) % 1.35) * (H + 80);
+    const s = 3 + rnd(i, 4) * 9;
+    const a = o * (0.35 + rnd(i, 5) * 0.6) * Math.sin(Math.PI * p);
+    ctx.save();
+    ctx.shadowColor = 'rgba(255,205,90,.9)';
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = `rgba(255,214,120,${Math.max(a, 0).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(x0 + Math.sin(p * 6 + i * 7.3) * 22, y, s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  const g = ctx.createLinearGradient(0, 0, 0, H * 0.55);
+  g.addColorStop(0, `rgba(255,196,80,${(o * 0.30 * Math.pow(1 - p, 1.2)).toFixed(3)})`);
+  g.addColorStop(1, 'rgba(255,196,80,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+
+function drawStar(p, o) {
+  const cx = W * 0.5, cy = H * 0.40;
+  const a = o * Math.pow(1 - p, 1.6);
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 260 + ease(p) * 420);
+  g.addColorStop(0, `rgba(255,255,255,${(a * 0.85).toFixed(3)})`);
+  g.addColorStop(0.35, `rgba(255,240,200,${(a * 0.35).toFixed(3)})`);
+  g.addColorStop(1, 'rgba(255,240,200,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.translate(cx, cy); ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 8; i++) {
+    const ang = (i / 8) * Math.PI * 2 + p * 0.35;
+    const len = (260 + ease(p) * 640) * (i % 2 ? 0.6 : 1);
+    ctx.strokeStyle = `rgba(255,250,225,${(a * 0.55).toFixed(3)})`;
+    ctx.lineWidth = i % 2 ? 3 : 6;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(ang) * 60, Math.sin(ang) * 60);
+    ctx.lineTo(Math.cos(ang) * len, Math.sin(ang) * len);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawShake(p, o) {
+  const a = o * Math.pow(1 - p, 1.3);
+  const g = ctx.createLinearGradient(0, 0, W, 0);
+  g.addColorStop(0, `rgba(255,30,40,${(a * 0.45).toFixed(3)})`);
+  g.addColorStop(0.18, 'rgba(255,30,40,0)');
+  g.addColorStop(0.82, 'rgba(255,30,40,0)');
+  g.addColorStop(1, `rgba(255,30,40,${(a * 0.45).toFixed(3)})`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 26; i++) {
+    const y = rnd(i, 9) * H, h = 2 + rnd(i, 10) * 5;
+    const al = a * 0.20 * Math.abs(Math.sin(p * 22 + i));
+    ctx.fillStyle = `rgba(255,255,255,${al.toFixed(3)})`;
+    ctx.fillRect(0, y, W, h);
+  }
+}
+
+function drawHeart(p, o) {
+  const cx = W / 2, cy = H * 0.52, n = 14;
+  for (let i = 0; i < n; i++) {
+    const ang = rnd(i, 21) * Math.PI * 2;
+    const dist = ease(p) * (240 + rnd(i, 22) * 460);
+    const x = cx + Math.cos(ang) * dist;
+    const y = cy + Math.sin(ang) * dist * 0.72 - p * 90;
+    const s = 16 + rnd(i, 23) * 24;
+    const a = o * Math.sin(Math.PI * Math.min(p * 1.15, 1));
+    ctx.save();
+    ctx.globalAlpha = Math.max(a, 0);
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(255,120,160,1)' : 'rgba(255,72,120,1)';
+    ctx.shadowColor = 'rgba(255,80,130,.8)';
+    ctx.shadowBlur = 16;
+    ctx.translate(x, y); ctx.scale(s / 16, s / 16);
+    ctx.beginPath();
+    ctx.moveTo(0, 5);
+    ctx.bezierCurveTo(0, 2, -8, -4, -8, -9);
+    ctx.bezierCurveTo(-8, -15, 0, -15, 0, -8);
+    ctx.bezierCurveTo(0, -15, 8, -15, 8, -9);
+    ctx.bezierCurveTo(8, -4, 0, 2, 0, 5);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+/* ── 新增 6 类 ───────────────────────────────── */
+
+function drawConfetti(p, o) {
+  // 彩带：彩色纸片从上方炸开、旋转下落
+  const n = 80;
+  const colors = ['#ff4d6d', '#ffd166', '#4cc9f0', '#b5179e', '#80ed99', '#ff8fab'];
+  for (let i = 0; i < n; i++) {
+    const spread = (rnd(i, 31) - 0.5) * 1.5;
+    const x = W * 0.5 + spread * W * ease(p) * (0.55 + rnd(i, 32) * 0.5);
+    const y = -60 + (ease(p) * (1.1 + rnd(i, 33) * 0.7)) * (H + 160);
+    const w = 14 + rnd(i, 34) * 20, h = 20 + rnd(i, 35) * 28;
+    const rot = p * (6 + rnd(i, 36) * 10) + rnd(i, 37) * 6.28;
+    const a = Math.min(o * 1.35, 1) * Math.min(p * 4, 1) * Math.pow(1 - p * 0.55, 1.1);
+    ctx.save();
+    ctx.globalAlpha = Math.max(Math.min(a, 1), 0);
+    ctx.translate(x, y); ctx.rotate(rot);
+    ctx.fillStyle = colors[i % colors.length];
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.strokeStyle = 'rgba(0,0,0,.55)';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(-w / 2, -h / 2, w, h);
+    ctx.restore();
+  }
+}
+
+function drawBubbles(p, o) {
+  // 气泡：半透明球从底部升起
+  const n = 34;
+  for (let i = 0; i < n; i++) {
+    const x = rnd(i, 41) * W + Math.sin(p * 7 + i) * 30;
+    const y = H + 60 - ((p * (0.7 + rnd(i, 42) * 0.9) + rnd(i, 43)) % 1.3) * (H + 120);
+    const r = 20 + rnd(i, 44) * 58;
+    const a = Math.min(o * 1.5, 1) * Math.sin(Math.PI * Math.min(p * 1.2, 1));
+    ctx.save();
+    ctx.globalAlpha = Math.max(a, 0);
+    const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.52, `rgba(120,200,255,${(a * 0.75).toFixed(3)})`);
+    g.addColorStop(1, `rgba(40,120,220,${(a * 0.28).toFixed(3)})`);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = `rgba(10,40,90,${(a * 0.65).toFixed(3)})`;
+    ctx.lineWidth = 3; ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawRays(p, o) {
+  // 集中线：漫画式放射黑/白线，旋转收束
+  const cx = W * 0.5, cy = H * 0.44;
+  const a = o * Math.pow(1 - p, 1.5);
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(p * 0.5);
+  const n = 44;
+  for (let i = 0; i < n; i++) {
+    const ang = (i / n) * Math.PI * 2;
+    const inner = 120 + rnd(i, 51) * 90;
+    const outer = 1100 + rnd(i, 52) * 400;
+    ctx.fillStyle = i % 2 ? `rgba(0,0,0,${(a * 0.62).toFixed(3)})` : `rgba(255,255,255,${(a * 0.42).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(ang) * inner, Math.sin(ang) * inner);
+    ctx.lineTo(Math.cos(ang - 0.028) * outer, Math.sin(ang - 0.028) * outer);
+    ctx.lineTo(Math.cos(ang + 0.028) * outer, Math.sin(ang + 0.028) * outer);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+  // 中心亮爆
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 260);
+  g.addColorStop(0, `rgba(255,255,255,${(a * 0.55).toFixed(3)})`);
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+
+function drawGlitch(p, o) {
+  // 故障：RGB 色带横向错位 + 扫描线
+  const a = Math.min(o * 1.4, 1) * Math.sin(Math.PI * Math.min(p, 1));
+  const bands = 9;
+  for (let i = 0; i < bands; i++) {
+    const y = rnd(i, 61) * H;
+    const h = 6 + rnd(i, 62) * 46;
+    const dx = (rnd(i, 63) - 0.5) * 120 * Math.sin(p * 31 + i);
+    const col = i % 3 === 0 ? 'rgba(255,40,80,' : (i % 3 === 1 ? 'rgba(40,220,255,' : 'rgba(80,255,140,');
+    ctx.fillStyle = col + (a * 0.45).toFixed(3) + ')';
+    ctx.fillRect(dx, y, W, h);
+  }
+  for (let y = 0; y < H; y += 8) {
+    ctx.fillStyle = `rgba(255,255,255,${(a * 0.07).toFixed(3)})`;
+    ctx.fillRect(0, y, W, 1);
+  }
+}
+
+function drawPetals(p, o) {
+  // 花瓣：粉色花瓣旋转飘落
+  const n = 46;
+  for (let i = 0; i < n; i++) {
+    const x = rnd(i, 71) * W + Math.sin(p * 3.5 + i * 1.7) * 70;
+    const y = -50 + ((p * (0.6 + rnd(i, 72) * 0.7) + rnd(i, 73)) % 1.2) * (H + 120);
+    const s = 10 + rnd(i, 74) * 18;
+    const rot = p * 8 + rnd(i, 75) * 6.28;
+    const a = Math.min(o * 1.3, 1) * Math.sin(Math.PI * Math.min(p * 1.1, 1));
+    ctx.save();
+    ctx.globalAlpha = Math.max(a, 0);
+    ctx.translate(x, y); ctx.rotate(rot);
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(214,28,68,1)' : 'rgba(238,58,96,1)';
+    ctx.strokeStyle = 'rgba(60,0,16,.55)'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, s * 1.35, s * 0.72, 0, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawPrism(p, o) {
+  // 炫光：彩虹光带横扫 + 棱镜折射条
+  const a = Math.min(o * 1.5, 1) * Math.sin(Math.PI * Math.min(p * 1.1, 1));
+  const sweep = -0.3 + ease(p) * 1.6;
+  const g = ctx.createLinearGradient(W * (sweep - 0.45), 0, W * (sweep + 0.45), H);
+  g.addColorStop(0, 'rgba(255,0,90,0)');
+  g.addColorStop(0.18, `rgba(255,60,120,${(a * 0.75).toFixed(3)})`);
+  g.addColorStop(0.36, `rgba(255,210,70,${(a * 0.70).toFixed(3)})`);
+  g.addColorStop(0.54, `rgba(80,235,180,${(a * 0.72).toFixed(3)})`);
+  g.addColorStop(0.72, `rgba(80,170,255,${(a * 0.75).toFixed(3)})`);
+  g.addColorStop(1, 'rgba(160,90,255,0)');
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+  ctx.save();
+  ctx.globalCompositeOperation = 'overlay';
+  ctx.fillStyle = `rgba(255,255,255,${(a * 0.18).toFixed(3)})`;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
+function render(t) {
+  ctx.clearRect(0, 0, W, H);
+  for (const e of EVENTS) {
+    const p = (t - e.t) / e.dur;
+    if (p < 0 || p > 1) continue;
+    switch (e.type) {
+      case 'flash':    drawFlash(p, e.p); break;
+      case 'impact':   drawImpact(p, e.p); break;
+      case 'gold':     drawGold(p, e.p); break;
+      case 'star':     drawStar(p, e.p); break;
+      case 'shake':    drawShake(p, e.p); break;
+      case 'heart':    drawHeart(p, e.p); break;
+      case 'confetti': drawConfetti(p, e.p); break;
+      case 'bubbles':  drawBubbles(p, e.p); break;
+      case 'rays':     drawRays(p, e.p); break;
+      case 'glitch':   drawGlitch(p, e.p); break;
+      case 'petals':   drawPetals(p, e.p); break;
+      case 'prism':    drawPrism(p, e.p); break;
+    }
+  }
+}
+
+window.film = {
+  width: W, height: H,
+  ready: Promise.resolve(),
+  frame(t) { render(t); }
+};
+</script>
+</body>
+</html>

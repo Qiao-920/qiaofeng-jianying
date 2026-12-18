@@ -1,0 +1,7 @@
+interface:
+  display_name: "剪辑总流程（歌排·切片·自我介绍）"
+  short_description: "唯一剪辑入口：歌排 / 切片 / 切片自我介绍（默认 OpenFilm 工程，点名剪映才走剪映插件）"
+  default_prompt: "使用 $qiaofeng-jianying 帮我包装这条视频"
+
+policy:
+  allow_implicit_invocation: true
